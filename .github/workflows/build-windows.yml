@@ -1,0 +1,83 @@
+name: Build Slim Windows EXE
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build-tauri:
+    runs-on: windows-latest
+    steps:
+      - name: 1. 拉取仓库代码
+        uses: actions/checkout@v4
+
+      - name: 2. 准备前端 HTML
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item -Force "追番养肥看板_优化版11.html" "dist/index.html"
+
+      - name: 3. 安装 Node.js 与 Rust
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: 4. 安装 Tauri CLI
+        run: npm install
+
+      - name: 5. 自动为 app-icon.png 添加圆角并生成应用图标
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $size = 512
+          $radius = 112
+
+          if (Test-Path "app-icon.png") {
+            $src = [System.Drawing.Image]::FromFile((Resolve-Path "app-icon.png"))
+          } else {
+            $src = New-Object System.Drawing.Bitmap($size, $size)
+            $gTmp = [System.Drawing.Graphics]::FromImage($src)
+            $gTmp.Clear([System.Drawing.Color]::FromArgb(79, 70, 229))
+            $gTmp.Dispose()
+          }
+
+          $dst = New-Object System.Drawing.Bitmap($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+          $g = [System.Drawing.Graphics]::FromImage($dst)
+          $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+          $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+          $g.Clear([System.Drawing.Color]::Transparent)
+
+          $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+          $d = $radius * 2
+          $path.AddArc(0, 0, $d, $d, 180, 90)
+          $path.AddArc($size - $d, 0, $d, $d, 270, 90)
+          $path.AddArc($size - $d, $size - $d, $d, $d, 0, 90)
+          $path.AddArc(0, $size - $d, $d, $d, 90, 90)
+          $path.CloseFigure()
+
+          $g.SetClip($path)
+          $g.DrawImage($src, 0, 0, $size, $size)
+
+          $dst.Save("app-icon-rounded.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          $g.Dispose()
+          $path.Dispose()
+          $src.Dispose()
+          $dst.Dispose()
+
+          npx tauri icon app-icon-rounded.png
+
+      - name: 6. 编译单文件绿色版 EXE (跳过安装包)
+        run: npx tauri build --no-bundle
+
+      - name: 7. 上传单文件绿色版产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: 追番养肥看板Pro-单文件绿色版
+          path: src-tauri/target/release/追番养肥看板Pro.exe
