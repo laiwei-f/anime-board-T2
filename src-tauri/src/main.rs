@@ -99,7 +99,6 @@ fn change_data_dir(app: tauri::AppHandle) -> Result<Option<String>, String> {
 
     fs::create_dir_all(&new_dir).map_err(|e| e.to_string())?;
 
-    // 将旧目录中的 anime_data.json 自动迁移到新目录
     let old_file = current_dir.join("anime_data.json");
     let new_file = new_dir.join("anime_data.json");
     if old_file.exists() && !new_file.exists() {
